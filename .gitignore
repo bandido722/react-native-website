@@ -19,7 +19,10 @@ node_modules
 
 *.tsbuildinfo
 
+coverage/
+
 scripts/lint-examples/out/
+scripts/temp-sidebar.js
 
 sync-api-docs/generatedComponentApiDocs.js
 sync-api-docs/extracted.json

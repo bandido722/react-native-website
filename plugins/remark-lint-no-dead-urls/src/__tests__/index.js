@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import remark from 'remark';
+import {remark} from 'remark';
 import dedent from 'dedent';
 import {jest} from '@jest/globals';
 
