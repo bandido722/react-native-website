@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import remark from 'remark';
+import {remark} from 'remark';
 import dedent from 'dedent';
 import {jest} from '@jest/globals';
 
@@ -84,6 +84,23 @@ describe('remark-lint-no-dead-urls', () => {
       expect(fetch).toHaveBeenCalledTimes(2);
       expect(vFile.messages.length).toBe(1);
       expect(vFile.messages[0].reason).toBe('Link to /oops/broken is broken');
+    });
+  });
+
+  test('reports URLs that could not be checked at all', () => {
+    const requestError = new Error('connect ETIMEDOUT');
+    requestError.code = 'ERR_GOT_REQUEST_ERROR';
+    fetch.mockRejectedValue(requestError);
+
+    const lint = processMarkdown(dedent`
+      Here is an [unreachable link](https://unreachable.example.com).
+    `);
+
+    return lint.then(vFile => {
+      expect(vFile.messages.length).toBe(1);
+      expect(vFile.messages[0].reason).toBe(
+        'Link to https://unreachable.example.com could not be checked: connect ETIMEDOUT'
+      );
     });
   });
 

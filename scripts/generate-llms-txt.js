@@ -32,8 +32,9 @@ function convertSidebarConfigToJson(filePath) {
 
     return sidebarModule.default;
   } catch (error) {
-    console.error('Error converting sidebar config:', error);
-    return null;
+    throw new Error(`Failed to convert sidebar config ${filePath}`, {
+      cause: error,
+    });
   } finally {
     if (fs.existsSync(tempFilePath)) {
       fs.unlinkSync(tempFilePath);
@@ -137,20 +138,45 @@ function checkUrl(urlString) {
 // Process each URL
 async function processUrls(urls) {
   const unavailableUrls = [];
+  const uncheckableUrls = [];
 
   for (const urlToCheck of urls) {
     const result = await checkUrl(urlToCheck);
-    if (
-      result.is404 ||
-      result.status === 'Error' ||
-      result.status === 'Timeout'
-    ) {
+    const isUncheckable =
+      result.status === 'Error' || result.status === 'Timeout';
+
+    if (isUncheckable) {
+      uncheckableUrls.push({
+        url: urlToCheck,
+        status: result.status,
+        error: result.error || null,
+      });
+    }
+
+    if (result.is404 || isUncheckable) {
       unavailableUrls.push({
         url: urlToCheck,
         status: result.status,
         error: result.error || null,
       });
     }
+  }
+
+  // A page that cannot be reached is indistinguishable from a page that does
+  // not exist yet, so it gets skipped. When every check fails this is not a
+  // set of new pages but a broken environment, and silently generating a
+  // truncated llms.txt from it would hide the failure.
+  if (urls.length > 0 && uncheckableUrls.length === urls.length) {
+    throw new Error(
+      `None of the ${urls.length} documentation URLs could be reached (e.g. ${uncheckableUrls[0].url}: ${uncheckableUrls[0].error ?? uncheckableUrls[0].status})`
+    );
+  }
+
+  if (uncheckableUrls.length > 0) {
+    console.warn(
+      'Could not check the following URLs, treating them as unavailable:',
+      uncheckableUrls.map(entry => `${entry.url} (${entry.status})`)
+    );
   }
 
   return {
@@ -182,7 +208,13 @@ function extractMetadataFromMarkdown(filePath) {
       slug: null,
     };
   } catch (error) {
-    console.error(`Error reading file ${filePath}:`, error);
+    // Sidebar ids don't always map onto a file name, so a missing file is
+    // expected and the id is used as the title. Anything else is a real error.
+    if (error.code !== 'ENOENT') {
+      throw new Error(`Failed to read ${filePath}`, {cause: error});
+    }
+
+    console.warn(`No markdown file found at ${filePath}, falling back to id`);
     return {
       title: filePath.split('/').pop().replace('.md', ''),
       slug: null,
@@ -310,69 +342,48 @@ let output = `# ${TITLE}\n\n`;
 output += `> ${DESCRIPTION}\n\n`;
 output += `This documentation covers all aspects of using React Native, from installation to advanced usage.\n\n`;
 
-const generateOutput = () => {
-  const results = [];
-  const promises = [];
-
-  for (const {name, docPath, prefix} of inputFilePaths) {
+const generateOutput = async () => {
+  const promises = inputFilePaths.map(async ({name, docPath, prefix}) => {
     const inputFilePath = `./${name}`;
 
     const sidebarConfig = convertSidebarConfigToJson(inputFilePath);
-    if (sidebarConfig) {
-      const urls = extractUrlsFromSidebar(sidebarConfig, prefix);
+    const urls = extractUrlsFromSidebar(sidebarConfig, prefix);
+    const result = await processUrls(urls);
 
-      const promise = processUrls(urls)
-        .then(result => {
-          if (result.unavailableUrls.length > 0) {
-            console.error(
-              'Skipping new pages not existing in production deployment yet:',
-              result.unavailableUrls.map(entry => entry.url)
-            );
-          }
-          const markdown = generateMarkdown(
-            sidebarConfig,
-            docPath,
-            prefix,
-            result.unavailableUrls
-          );
-          results.push({markdown, prefix});
-
-          console.log(`Successfully generated output from ${inputFilePath}`);
-        })
-        .catch(err => {
-          console.error('Error processing URLs:', err);
-          process.exit(1);
-        });
-
-      promises.push(promise);
-    } else {
-      console.error('Failed to convert sidebar config to JSON');
-      process.exit(1);
+    if (result.unavailableUrls.length > 0) {
+      console.log(
+        'Skipping new pages not existing in production deployment yet:',
+        result.unavailableUrls.map(entry => entry.url)
+      );
     }
-  }
+
+    const markdown = generateMarkdown(
+      sidebarConfig,
+      docPath,
+      prefix,
+      result.unavailableUrls
+    );
+
+    console.log(`Successfully generated output from ${inputFilePath}`);
+
+    return {markdown, prefix};
+  });
 
   // Wait for all promises to complete before writing the file
-  Promise.all(promises)
-    .then(() => {
-      // Sort results to ensure docs section is first
-      results.sort((a, b) => {
-        if (a.prefix === '/docs') return -1;
-        if (b.prefix === '/docs') return 1;
-        return 0;
-      });
+  const results = await Promise.all(promises);
 
-      // Combine all markdown content in the correct order
-      output += results.map(r => r.markdown).join('\n');
+  // Sort results to ensure docs section is first
+  results.sort((a, b) => {
+    if (a.prefix === '/docs') return -1;
+    if (b.prefix === '/docs') return 1;
+    return 0;
+  });
 
-      fs.writeFileSync(path.join('build/', OUTPUT_FILENAME), output);
-      console.log(
-        `Successfully generated documentation to: ${OUTPUT_FILENAME}`
-      );
-    })
-    .catch(err => {
-      console.error('Error during processing:', err);
-      process.exit(1);
-    });
+  // Combine all markdown content in the correct order
+  output += results.map(r => r.markdown).join('\n');
+
+  fs.writeFileSync(path.join('build/', OUTPUT_FILENAME), output);
+  console.log(`Successfully generated documentation to: ${OUTPUT_FILENAME}`);
 };
 
 function isEntryUnavailable(unavailableUrls, docPath) {
@@ -381,4 +392,7 @@ function isEntryUnavailable(unavailableUrls, docPath) {
   );
 }
 
-generateOutput();
+generateOutput().catch(error => {
+  console.error('Failed to generate llms.txt:', error);
+  process.exitCode = 1;
+});

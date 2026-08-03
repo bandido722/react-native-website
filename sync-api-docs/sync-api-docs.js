@@ -45,7 +45,16 @@ async function generateApiDocs(rnPath) {
 }
 
 async function main(args) {
-  await generateApiDocs(args[0]);
+  const [rnPath] = args;
+
+  if (!rnPath) {
+    throw new Error('Usage: sync-api-docs <path to react-native checkout>');
+  }
+
+  await generateApiDocs(rnPath);
 }
 
-main(process.argv.slice(2));
+main(process.argv.slice(2)).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
