@@ -13,11 +13,9 @@ const {
 } = require('./methodFormatter');
 
 const {
+  dedentLines,
   formatMultiplePlatform,
-  stringToInlineCodeForTable,
-  maybeLinkifyType,
   maybeLinkifyTypeName,
-  formatType,
 } = require('./utils');
 
 // Formats an array of rows as a Markdown table
@@ -107,12 +105,7 @@ function generateMethod(method, component) {
   }
 
   if (method?.docblock) {
-    let dblock = method.docblock
-      .split('\n')
-      .map(line => {
-        return line.replace(/  /, '');
-      })
-      .join('\n');
+    let dblock = dedentLines(method.docblock);
     const docblockTokenized = tokenizeComment(dblock);
     dblock = dblock.replace(/@platform .*/g, '');
     method.rnTags = {};
@@ -257,12 +250,7 @@ function preprocessDescription(desc) {
   const classBlock = `<block class='classical syntax' />`;
   const endBlock = `<block class='endBlock syntax' />`;
 
-  desc = desc
-    .split('\n')
-    .map(line => {
-      return line.replace(/  /, '');
-    })
-    .join('\n');
+  desc = dedentLines(desc);
 
   const descriptionTokenized = tokenizeComment(desc);
   // Tabs counter for examples

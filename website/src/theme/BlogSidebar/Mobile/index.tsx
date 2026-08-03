@@ -9,33 +9,26 @@ import React from 'react';
 import Link from '@docusaurus/Link';
 import {NavbarSecondaryMenuFiller} from '@docusaurus/theme-common';
 import styles from './styles.module.css';
+import {groupItemsByYear} from '@site/src/utils/blogSidebar';
 import type {Props} from '@theme/BlogSidebar/Mobile';
 
 function BlogSidebarMobileSecondaryMenu({sidebar}: Props) {
-  let cachedYear = null;
   return (
     <ul className="menu__list blog-menu__list">
-      {sidebar.items.map(item => {
-        const postYear = item.permalink.split('/')[2];
-        const yearHeader = cachedYear !== postYear && (
-          <h5 className={styles.sidebarItemTitle}>{postYear}</h5>
-        );
-        cachedYear = postYear;
-        return (
-          <>
-            {yearHeader}
-            <li key={item.permalink} className="menu__list-item">
-              <Link
-                isNavLink
-                to={item.permalink}
-                className="menu__link"
-                activeClassName="menu__link--active">
-                {item.title}
-              </Link>
-            </li>
-          </>
-        );
-      })}
+      {groupItemsByYear(sidebar.items).map(({item, year}) => (
+        <React.Fragment key={item.permalink}>
+          {year && <h5 className={styles.sidebarItemTitle}>{year}</h5>}
+          <li className="menu__list-item">
+            <Link
+              isNavLink
+              to={item.permalink}
+              className="menu__link"
+              activeClassName="menu__link--active">
+              {item.title}
+            </Link>
+          </li>
+        </React.Fragment>
+      ))}
     </ul>
   );
 }
