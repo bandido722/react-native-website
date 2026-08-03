@@ -42,22 +42,46 @@ function stringToInlineCodeForTable(str) {
   return '`' + str + '`';
 }
 
-function maybeLinkifyType(flowType) {
-  let url, text;
-  flowType.elements?.forEach(elem => {
-    if (Object.hasOwnProperty.call(magic.linkableTypeAliases, elem.name)) {
-      ({url, text} = magic.linkableTypeAliases[elem.name]);
-    }
+// Looks up the `{text, url}` documentation alias of a type name, if any.
+function getTypeAlias(name) {
+  if (Object.hasOwnProperty.call(magic.linkableTypeAliases, name)) {
+    return magic.linkableTypeAliases[name];
+  }
+  return undefined;
+}
+
+// Looks up the documentation alias of the last aliased element of a flow type.
+function getElementsTypeAlias(elements) {
+  let alias;
+  elements?.forEach(elem => {
+    alias = getTypeAlias(elem.name) ?? alias;
   });
-  if (!text) {
-    text = stringToInlineCodeForTable(
-      flowType.raw || formatType(flowType.name)
-    );
-  }
-  if (url) {
-    return `[${text}](${url})`;
-  }
-  return text;
+  return alias;
+}
+
+function markdownLink(text, url) {
+  return `[${text}](${url})`;
+}
+
+// Renders an aliased type as a Markdown link, falling back to `fallbackText`
+// when the type has no alias.
+function formatTypeAlias(alias, fallbackText) {
+  const text = alias?.text ?? fallbackText;
+  return alias?.url ? markdownLink(text, alias.url) : text;
+}
+
+// Renders a type name as a Markdown link when it is aliased, `undefined`
+// otherwise, so callers can keep their own formatting for unaliased types.
+function maybeLinkifyAliasName(name) {
+  const alias = getTypeAlias(name);
+  return alias?.url ? markdownLink(alias.text, alias.url) : undefined;
+}
+
+function maybeLinkifyType(flowType) {
+  return formatTypeAlias(
+    getElementsTypeAlias(flowType.elements),
+    stringToInlineCodeForTable(flowType.raw || formatType(flowType.name))
+  );
 }
 
 function formatType(name) {
@@ -68,17 +92,36 @@ function formatType(name) {
 }
 
 function maybeLinkifyTypeName(name) {
-  let url, text;
-  if (Object.hasOwnProperty.call(magic.linkableTypeAliases, name)) {
-    ({url, text} = magic.linkableTypeAliases[name]);
+  return formatTypeAlias(getTypeAlias(name), stringToInlineCodeForTable(name));
+}
+
+const PLATFORM_TAG = /{@platform ([a-z ,]*)}/;
+
+// Splits a `{@platform ios, android}` pragma out of a docblock string.
+function extractPlatformTag(text) {
+  const match = text.match(PLATFORM_TAG);
+  if (!match) {
+    return {text, platforms: []};
   }
-  if (!text) {
-    text = stringToInlineCodeForTable(name);
-  }
-  if (url) {
-    return `[${text}](${url})`;
-  }
-  return text;
+  return {
+    text: text.replace(new RegExp(PLATFORM_TAG, 'g'), ''),
+    platforms: match[1].split(','),
+  };
+}
+
+// Renders the platform labels of a `{@platform}` pragma, together with the
+// string it was extracted from.
+function extractPlatformLabels(text) {
+  const {text: rest, platforms} = extractPlatformTag(text);
+  return {text: rest, labels: formatMultiplePlatform(platforms)};
+}
+
+// Removes one level of the indentation the comment parser leaves behind.
+function dedentLines(text, spaces = 2) {
+  return text
+    .split('\n')
+    .map(line => line.replace(' '.repeat(spaces), ''))
+    .join('\n');
 }
 
 function titleToId(title) {
@@ -86,10 +129,17 @@ function titleToId(title) {
 }
 
 module.exports = {
+  dedentLines,
+  extractPlatformLabels,
+  extractPlatformTag,
   formatMultiplePlatform,
-  stringToInlineCodeForTable,
+  getElementsTypeAlias,
+  getTypeAlias,
+  markdownLink,
+  maybeLinkifyAliasName,
   maybeLinkifyType,
   maybeLinkifyTypeName,
   formatType,
+  stringToInlineCodeForTable,
   titleToId,
 };

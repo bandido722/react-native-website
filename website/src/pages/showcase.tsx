@@ -22,6 +22,32 @@ function Section({
   return <section className={`Section ${background}`}>{children}</section>;
 }
 
+function ShowcaseSection({
+  logo,
+  apps,
+  children,
+}: React.PropsWithChildren<{
+  logo: {alt: string; width: number; light: string; dark: string};
+  apps: unknown[];
+}>) {
+  return (
+    <div className="showcaseSection">
+      <h2 className="withLogo">
+        <ThemedImage
+          alt={logo.alt}
+          width={logo.width}
+          sources={{
+            light: useBaseUrl(logo.light),
+            dark: useBaseUrl(logo.dark),
+          }}
+        />
+      </h2>
+      <p className="showcaseSectionDescription">{children}</p>
+      <div className="logos">{apps.map(renderApp)}</div>
+    </div>
+  );
+}
+
 const AppBox = ({app}) => {
   const imgSource = useBaseUrl(
     app.icon.startsWith('http') ? app.icon : 'img/showcase/' + app.icon
@@ -120,111 +146,81 @@ const Showcase = () => {
         </div>
       </Section>
       <Section>
-        <div className="showcaseSection">
-          <h2 className="withLogo">
-            <ThemedImage
-              alt="Meta logo"
-              width={140}
-              sources={{
-                light: useBaseUrl('/img/meta_positive_primary.svg'),
-                dark: useBaseUrl('/img/meta_negative_primary.svg'),
-              }}
-            />
-          </h2>
-          <p className="showcaseSectionDescription">
-            React Native is shaping mobile, web, and desktop experiences within
-            Meta’s product ecosystem, from Facebook Marketplace, Messenger
-            Desktop, Ads Manager to the Meta Quest app and many more.
-          </p>
-          <div className="logos">{meta.map(renderApp)}</div>
-        </div>
-        <div className="showcaseSection">
-          <h2 className="withLogo">
-            <ThemedImage
-              alt="Microsoft logo"
-              width={180}
-              sources={{
-                light: useBaseUrl('/img/microsoft-logo-gray.png'),
-                dark: useBaseUrl('/img/microsoft-logo-white.png'),
-              }}
-            />
-          </h2>
-          <p className="showcaseSectionDescription">
-            Microsoft leverages the power of React Native to deliver excellent
-            customer experiences in some of its most well known apps.
-            <br />
-            Microsoft doesn't stop at mobile platforms either -- Microsoft
-            leverages React Native to target desktop too! Find out more in the{' '}
-            <a
-              href="https://microsoft.github.io/react-native-windows/resources-showcase"
-              target="_blank">
-              dedicated showcase
-            </a>{' '}
-            for React Native Windows and macOS.
-          </p>
-          <div className="logos">{microsoft.map(renderApp)}</div>
-        </div>
-        <div className="showcaseSection">
-          <h2 className="withLogo">
-            <ThemedImage
-              alt="Amazon logo"
-              width={140}
-              sources={{
-                light: useBaseUrl('/img/amazon_logo_lightbg.png'),
-                dark: useBaseUrl('/img/amazon_logo_darkbg.png'),
-              }}
-            />
-          </h2>
-          <p className="showcaseSectionDescription">
-            Amazon has used React Native to rapidly deliver new customer-facing
-            features in some of its most popular mobile applications as early as
-            2016. Amazon also uses React Native to support customer-favorite
-            devices such as the Kindle E-readers.
-          </p>
-          <div className="logos">{amazon.map(renderApp)}</div>
-        </div>
-        <div className="showcaseSection">
-          <h2 className="withLogo">
-            <ThemedImage
-              alt="Shopify logo"
-              width={160}
-              sources={{
-                light: useBaseUrl('/img/shopify_logo_whitebg.svg'),
-                dark: useBaseUrl('/img/shopify_logo_darkbg.svg'),
-              }}
-            />
-          </h2>
-          <p className="showcaseSectionDescription">
-            All new mobile apps at Shopify are React Native and we are actively
-            migrating our flagship merchant admin app Shopify Mobile to React
-            Native as well. You can read more about React Native development at
-            Shopify on our{' '}
-            <a href="https://shopify.engineering/topics/mobile" target="_blank">
-              blog
-            </a>
-            .
-          </p>
-          <div className="logos">{shopify.map(renderApp)}</div>
-        </div>
-        <div className="showcaseSection">
-          <h2 className="withLogo">
-            <ThemedImage
-              alt="Wix logo"
-              width={80}
-              sources={{
-                light: useBaseUrl('/img/showcase/wix_logo_lightbg.svg'),
-                dark: useBaseUrl('/img/showcase/wix_logo_darkbg.svg'),
-              }}
-            />
-          </h2>
-          <p className="showcaseSectionDescription">
-            With one of the largest React Native code bases in the world, Wix
-            has a long history with the development community and maintains a
-            variety of open source projects. Wix is an early adopter of React
-            Native and uses it for its entire suite of applications.
-          </p>
-          <div className="logos">{wix.map(renderApp)}</div>
-        </div>
+        <ShowcaseSection
+          apps={meta}
+          logo={{
+            alt: 'Meta logo',
+            width: 140,
+            light: '/img/meta_positive_primary.svg',
+            dark: '/img/meta_negative_primary.svg',
+          }}>
+          React Native is shaping mobile, web, and desktop experiences within
+          Meta’s product ecosystem, from Facebook Marketplace, Messenger
+          Desktop, Ads Manager to the Meta Quest app and many more.
+        </ShowcaseSection>
+        <ShowcaseSection
+          apps={microsoft}
+          logo={{
+            alt: 'Microsoft logo',
+            width: 180,
+            light: '/img/microsoft-logo-gray.png',
+            dark: '/img/microsoft-logo-white.png',
+          }}>
+          Microsoft leverages the power of React Native to deliver excellent
+          customer experiences in some of its most well known apps.
+          <br />
+          Microsoft doesn't stop at mobile platforms either -- Microsoft
+          leverages React Native to target desktop too! Find out more in the{' '}
+          <a
+            href="https://microsoft.github.io/react-native-windows/resources-showcase"
+            target="_blank">
+            dedicated showcase
+          </a>{' '}
+          for React Native Windows and macOS.
+        </ShowcaseSection>
+        <ShowcaseSection
+          apps={amazon}
+          logo={{
+            alt: 'Amazon logo',
+            width: 140,
+            light: '/img/amazon_logo_lightbg.png',
+            dark: '/img/amazon_logo_darkbg.png',
+          }}>
+          Amazon has used React Native to rapidly deliver new customer-facing
+          features in some of its most popular mobile applications as early as
+          2016. Amazon also uses React Native to support customer-favorite
+          devices such as the Kindle E-readers.
+        </ShowcaseSection>
+        <ShowcaseSection
+          apps={shopify}
+          logo={{
+            alt: 'Shopify logo',
+            width: 160,
+            light: '/img/shopify_logo_whitebg.svg',
+            dark: '/img/shopify_logo_darkbg.svg',
+          }}>
+          All new mobile apps at Shopify are React Native and we are actively
+          migrating our flagship merchant admin app Shopify Mobile to React
+          Native as well. You can read more about React Native development at
+          Shopify on our{' '}
+          <a href="https://shopify.engineering/topics/mobile" target="_blank">
+            blog
+          </a>
+          .
+        </ShowcaseSection>
+        <ShowcaseSection
+          apps={wix}
+          logo={{
+            alt: 'Wix logo',
+            width: 80,
+            light: '/img/showcase/wix_logo_lightbg.svg',
+            dark: '/img/showcase/wix_logo_darkbg.svg',
+          }}>
+          With one of the largest React Native code bases in the world, Wix has
+          a long history with the development community and maintains a variety
+          of open source projects. Wix is an early adopter of React Native and
+          uses it for its entire suite of applications.
+        </ShowcaseSection>
         <div className="showcaseSection showcaseCustomers">
           <h2>Users Showcase</h2>
           <div className="logos">

@@ -8,12 +8,14 @@
 'use strict';
 
 const {typeOf} = require('tokenize-comment/lib/utils');
-const magic = require('./magic');
 const {
+  extractPlatformTag,
   formatMultiplePlatform,
+  getElementsTypeAlias,
+  getTypeAlias,
+  markdownLink,
+  maybeLinkifyAliasName,
   stringToInlineCodeForTable,
-  maybeLinkifyType,
-  maybeLinkifyTypeName,
   formatType,
 } = require('./utils');
 
@@ -24,40 +26,21 @@ function formatTypeColumn(prop) {
     const typeTags = prop.rnTags.type;
 
     typeTags.forEach(tag => {
-      let url, text;
       // Checks for @platform pragma in @type string
-      const isMatch = tag.match(/{@platform [a-z ,]*}/);
-      if (isMatch) {
-        // Extracts platforms from matched regex
-        const platform = isMatch[0].match(/ [a-z ,]*/);
-
-        // Replaces @platform strings with empty string
-        // and appends type with formatted platform
-        tag = tag.replace(/{@platform [a-z ,]*}/g, '');
-        if (Object.hasOwnProperty.call(magic.linkableTypeAliases, tag)) {
-          ({url, text} = magic.linkableTypeAliases[tag]);
-          if (url) tag = `[${text}](${url})`;
-        }
-        tag = tag + formatMultiplePlatform(platform[0].split(','));
+      const {text: type, platforms} = extractPlatformTag(tag);
+      if (platforms.length) {
+        tag =
+          (maybeLinkifyAliasName(type) ?? type) +
+          formatMultiplePlatform(platforms);
+      } else if (tag.match(/, /)) {
+        // Multiple comma separated types in a single line
+        tag = tag
+          .split(', ')
+          .map(item => maybeLinkifyAliasName(item) ?? item)
+          .join(', ');
       } else {
-        // Check if there are multiple comma separated types in a single line
-        if (tag.match(/, /)) {
-          let newTag = '';
-          const tags = tag.split(', ');
-          tags.forEach(item => {
-            if (Object.hasOwnProperty.call(magic.linkableTypeAliases, item)) {
-              ({url, text} = magic.linkableTypeAliases[item]);
-              if (url) newTag += ', ' + `[${text}](${url})`;
-            } else newTag += ', ' + item;
-          });
-          //Trim comma from beginning
-          tag = newTag.replace(/^, /, '');
-        }
         // If there is no comma separated types in rnTags
-        else if (Object.hasOwnProperty.call(magic.linkableTypeAliases, tag)) {
-          ({url, text} = magic.linkableTypeAliases[tag]);
-          if (url) tag = `[${text}](${url})`;
-        }
+        tag = maybeLinkifyAliasName(tag) ?? tag;
       }
       tableRows = tableRows + tag + '<hr/>';
     });
@@ -67,7 +50,7 @@ function formatTypeColumn(prop) {
 
   // To extract type from prop flowType
   else if (prop.flowType && Object.keys(prop.flowType).length >= 1) {
-    let text, url;
+    let alias;
 
     // Handles flowtype name for signatures
     if (prop.flowType.name === 'signature') {
@@ -79,13 +62,9 @@ function formatTypeColumn(prop) {
           // Formats EventType
           const eventType = isMatch[0].slice(2);
           // Checks for aliases in magic and generates md url
-          if (
-            Object.hasOwnProperty.call(magic.linkableTypeAliases, eventType)
-          ) {
-            ({url, text} = magic.linkableTypeAliases[eventType]);
-            if (url) {
-              return `${prop.flowType.type}([${text}](${url}))`;
-            }
+          const link = maybeLinkifyAliasName(eventType);
+          if (link) {
+            return `${prop.flowType.type}(${link})`;
           }
           // TODO: Handling unknown function params
           return `${prop.flowType.type}`;
@@ -96,15 +75,8 @@ function formatTypeColumn(prop) {
         return prop.flowType.type;
       }
     } else if (prop.flowType.name.includes('$ReadOnlyArray')) {
-      prop?.flowType?.elements[0]?.elements &&
-        prop?.flowType?.elements[0]?.elements.forEach(elem => {
-          if (
-            Object.hasOwnProperty.call(magic.linkableTypeAliases, elem.name)
-          ) {
-            ({url, text} = magic.linkableTypeAliases[elem.name]);
-          }
-        });
-      if (url) return `array of [${text}](${url})`;
+      alias = getElementsTypeAlias(prop.flowType.elements[0]?.elements);
+      if (alias?.url) return `array of ${markdownLink(alias.text, alias.url)}`;
       else if (prop?.flowType?.elements[0].name === 'union') {
         const unionTypes = prop?.flowType?.elements[0]?.elements.reduce(
           (acc, curr) => {
@@ -118,13 +90,9 @@ function formatTypeColumn(prop) {
         const typeName = prop.flowType.elements[0].name;
         //array of number
         if (typeName === 'number') return `array of ${typeName}`;
-        else if (
-          Object.hasOwnProperty.call(magic.linkableTypeAliases, typeName)
-        ) {
-          ({url, text} = magic.linkableTypeAliases[typeName]);
-          if (url) return `array of [${text}](${url})`;
-        }
+        const link = maybeLinkifyAliasName(typeName);
         //default array for all other types
+        if (link) return `array of ${link}`;
         else return 'array';
       }
     } else if (prop.flowType.name === '$ReadOnly') {
@@ -134,14 +102,14 @@ function formatTypeColumn(prop) {
         prop?.flowType?.elements[0]?.signature?.properties.forEach(
           ({key, value}) => {
             value?.elements?.forEach(elem => {
-              if (
-                Object.hasOwnProperty.call(magic.linkableTypeAliases, elem.name)
-              ) {
-                ({url, text} = magic.linkableTypeAliases[elem.name]);
-                markdown += `${key}: [${text}](${url})` + ', ';
+              const elemAlias = getTypeAlias(elem.name);
+              if (elemAlias) {
+                alias = elemAlias;
+                markdown +=
+                  `${key}: ${markdownLink(alias.text, alias.url)}` + ', ';
               }
             });
-            if (!url) markdown += `${key}: ${value.name}` + ', ';
+            if (!alias?.url) markdown += `${key}: ${value.name}` + ', ';
           }
         );
         if (markdown.match(/, $/)) markdown = markdown.replace(/, $/, '');
@@ -160,37 +128,27 @@ function formatTypeColumn(prop) {
         });
 
       // Get text and url from magic aliases
-      prop?.flowType?.elements?.forEach(elem => {
-        if (Object.hasOwnProperty.call(magic.linkableTypeAliases, elem.name)) {
-          ({url, text} = magic.linkableTypeAliases[elem.name]);
-        }
-      });
+      alias = getElementsTypeAlias(prop.flowType.elements);
 
-      if (url) return `[${text}](${url})`;
+      if (alias?.url) return markdownLink(alias.text, alias.url);
 
       return `enum(${unionTypes.join(', ')})`;
     } else if (prop.flowType.name === 'ReactElement') {
       return 'element';
     } else {
       // Get text and url from magic aliases
-      prop?.flowType?.elements?.forEach(elem => {
-        if (Object.hasOwnProperty.call(magic.linkableTypeAliases, elem.name)) {
-          ({url, text} = magic.linkableTypeAliases[elem.name]);
-        }
-      });
+      alias = getElementsTypeAlias(prop.flowType.elements);
     }
 
-    // If no text is found, get raw values as text
-    if (!text) {
-      // TO BE FIXED
-      text =
-        (prop.flowType.raw && stringToInlineCodeForTable(prop.flowType.raw)) ||
-        formatType(prop.flowType.name);
-    }
+    // If no alias is found, get raw values as text
+    const text =
+      alias?.text ??
+      ((prop.flowType.raw && stringToInlineCodeForTable(prop.flowType.raw)) ||
+        formatType(prop.flowType.name));
 
     // If URL is found, return text and link in markdown format
-    if (url) {
-      return `[${text}](${url})`;
+    if (alias?.url) {
+      return markdownLink(text, alias.url);
     }
 
     return text;
@@ -203,11 +161,10 @@ function formatDefaultColumn(prop) {
     // Parse from @default annotation
     let tableRows = '';
     prop.rnTags.default.forEach(tag => {
-      const isMatch = tag.match(/{@platform [a-z]*}/);
+      const {text: defaultValue, platforms} = extractPlatformTag(tag);
 
-      if (isMatch) {
-        const platform = isMatch[0].match(/ [a-z]*/);
-        tag = tag.replace(/{@platform [a-z]*}/g, '');
+      if (platforms.length) {
+        tag = defaultValue;
 
         // Checks component for NativeColorValue in default
         let colorBlock = '';
@@ -224,7 +181,7 @@ function formatDefaultColumn(prop) {
         tag =
           colorBlock +
           (!tag.includes('null') ? '`' + tag + '`' : tag) +
-          formatMultiplePlatform(platform[0].split(','));
+          formatMultiplePlatform(platforms);
       } else if (!tag.includes('`')) {
         tag = '`' + tag + '`';
       }

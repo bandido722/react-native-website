@@ -10,10 +10,10 @@ import clsx from 'clsx';
 import Link from '@docusaurus/Link';
 import {translate} from '@docusaurus/Translate';
 import styles from './styles.module.css';
+import {groupItemsByYear} from '@site/src/utils/blogSidebar';
 import type {Props} from '@theme/BlogSidebar/Desktop';
 
 export default function BlogSidebarDesktop({sidebar}: Props) {
-  let cachedYear = null;
   return (
     <aside className="col col--3">
       <nav
@@ -27,27 +27,20 @@ export default function BlogSidebarDesktop({sidebar}: Props) {
           {sidebar.title}
         </div>
         <ul className={clsx(styles.sidebarItemList, 'clean-list')}>
-          {sidebar.items.map(item => {
-            const postYear = item.permalink.split('/')[2];
-            const yearHeader = cachedYear !== postYear && (
-              <h5 className={styles.sidebarItemTitle}>{postYear}</h5>
-            );
-            cachedYear = postYear;
-            return (
-              <>
-                {yearHeader}
-                <li key={item.permalink} className={styles.sidebarItem}>
-                  <Link
-                    isNavLink
-                    to={item.permalink}
-                    className={styles.sidebarItemLink}
-                    activeClassName={styles.sidebarItemLinkActive}>
-                    {item.title}
-                  </Link>
-                </li>
-              </>
-            );
-          })}
+          {groupItemsByYear(sidebar.items).map(({item, year}) => (
+            <React.Fragment key={item.permalink}>
+              {year && <h5 className={styles.sidebarItemTitle}>{year}</h5>}
+              <li className={styles.sidebarItem}>
+                <Link
+                  isNavLink
+                  to={item.permalink}
+                  className={styles.sidebarItemLink}
+                  activeClassName={styles.sidebarItemLinkActive}>
+                  {item.title}
+                </Link>
+              </li>
+            </React.Fragment>
+          ))}
         </ul>
       </nav>
     </aside>
