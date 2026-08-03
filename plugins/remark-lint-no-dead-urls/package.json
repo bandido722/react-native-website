@@ -15,7 +15,7 @@
   ],
   "scripts": {
     "prettier": "prettier --write '{src,tests}/**/*.{md,js,jsx,ts,tsx}'",
-    "test": "yarn node --experimental-vm-modules $(yarn bin jest)"
+    "test": "cd ../.. && yarn test --selectProjects remark-lint-no-dead-urls"
   },
   "dependencies": {
     "got": "^13.0.0",

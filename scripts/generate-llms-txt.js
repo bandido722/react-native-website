@@ -306,11 +306,11 @@ const inputFilePaths = [
   },
 ];
 
-let output = `# ${TITLE}\n\n`;
-output += `> ${DESCRIPTION}\n\n`;
-output += `This documentation covers all aspects of using React Native, from installation to advanced usage.\n\n`;
-
 const generateOutput = () => {
+  let output = `# ${TITLE}\n\n`;
+  output += `> ${DESCRIPTION}\n\n`;
+  output += `This documentation covers all aspects of using React Native, from installation to advanced usage.\n\n`;
+
   const results = [];
   const promises = [];
 
@@ -381,4 +381,17 @@ function isEntryUnavailable(unavailableUrls, docPath) {
   );
 }
 
-generateOutput();
+if (require.main === module) {
+  generateOutput();
+}
+
+module.exports = {
+  convertSidebarConfigToJson,
+  extractUrlsFromSidebar,
+  extractMetadataFromMarkdown,
+  mapDocPath,
+  generateMarkdown,
+  isEntryUnavailable,
+  checkUrl,
+  processUrls,
+};
