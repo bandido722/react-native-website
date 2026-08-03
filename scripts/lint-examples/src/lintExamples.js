@@ -130,12 +130,11 @@ async function extractExamplesFromDocument(filename, extension) {
 
       if (exampleExt) {
         if (!validExtensions.includes(exampleExt)) {
-          console.error(
+          throw new Error(
             `Invalid extension "${exampleExt}" encountered while parsing ${filename} (should be one of ${JSON.stringify(
               validExtensions,
             )})`,
           );
-          process.exit(1);
         }
 
         if (exampleExt !== extension) {
@@ -178,7 +177,15 @@ async function runLinter(command, args) {
 
     return 0;
   } catch (ex) {
-    return ex.status;
+    // execSync only reports `status` when the process exited on its own. When
+    // it could not be spawned or was killed by a signal there is no status,
+    // and returning it as-is would make the run look successful.
+    if (typeof ex.status === 'number' && ex.status !== 0) {
+      return ex.status;
+    }
+
+    console.error(`Failed to run "${command}":`, ex.message);
+    return 1;
   }
 }
 

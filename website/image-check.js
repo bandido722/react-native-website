@@ -8,52 +8,73 @@
 const glob = require('glob');
 const fs = require('fs-extra');
 const path = require('path');
-const siteConfig = require('./docusaurus.config.js');
 
 const imageReferenceRegExp = new RegExp(/!\[.*?\]\((.*)\)/g);
 
-let missingAssets = [];
-let queue = Promise.resolve();
-glob
-  .glob('./docs/**/*.md')
-  .then(files => {
-    files.forEach(file => {
-      queue = queue
-        .then(() => {
-          return fs.readFile(file);
-        })
-        .then(contents => {
-          let matches;
-          while ((matches = imageReferenceRegExp.exec(contents))) {
-            const pathToFile = path.join(
-              './',
-              matches[1].replace(siteConfig.baseUrl, '')
-            );
-            missingAssets.push({imagePath: pathToFile, markdownPath: file});
-          }
-        });
-    });
-    return queue;
-  })
-  .then(() => {
-    queue = Promise.resolve();
-    missingAssets.forEach(missingAsset => {
-      const {imagePath, markdownPath} = missingAsset;
-      queue = queue
-        .then(() => {
-          return fs.stat('./static/' + imagePath);
-        })
-        .then(stats => {})
-        .catch(e => {
-          console.error(
-            'Could not find ' +
-              'static/' +
-              imagePath +
-              ' which has at least one reference in ' +
-              markdownPath +
-              ". Did you forget to add the asset to '/static/docs/assets'?"
-          );
-        });
-    });
-    return queue;
-  });
+const docsDir = path.resolve(__dirname, '..', 'docs');
+const staticDir = path.join(__dirname, 'static');
+
+// The Docusaurus config is TypeScript, so `baseUrl` is read from its source
+// instead of requiring the module.
+function readBaseUrl() {
+  const configPath = path.join(__dirname, 'docusaurus.config.ts');
+  const config = fs.readFileSync(configPath, 'utf8');
+  const match = config.match(/^\s*baseUrl:\s*['"](.*?)['"]/m);
+
+  if (!match) {
+    throw new Error(`Could not find baseUrl in ${configPath}`);
+  }
+
+  return match[1];
+}
+
+async function collectReferencedAssets(baseUrl) {
+  const files = await glob.glob('**/*.md', {cwd: docsDir, absolute: true});
+
+  if (files.length === 0) {
+    throw new Error(`No markdown files found in ${docsDir}`);
+  }
+
+  const referencedAssets = [];
+
+  for (const file of files) {
+    const contents = await fs.readFile(file, 'utf8');
+    let matches;
+    while ((matches = imageReferenceRegExp.exec(contents))) {
+      referencedAssets.push({
+        imagePath: path.join('./', matches[1].replace(baseUrl, '')),
+        markdownPath: file,
+      });
+    }
+  }
+
+  return referencedAssets;
+}
+
+async function checkImageReferences() {
+  const baseUrl = readBaseUrl();
+  const referencedAssets = await collectReferencedAssets(baseUrl);
+  let missingCount = 0;
+
+  for (const {imagePath, markdownPath} of referencedAssets) {
+    try {
+      await fs.stat(path.join(staticDir, imagePath));
+    } catch (e) {
+      missingCount++;
+      console.error(
+        `Could not find static/${imagePath} which has at least one reference ` +
+          `in ${markdownPath}. Did you forget to add the asset to ` +
+          "'/static/docs/assets'?"
+      );
+    }
+  }
+
+  if (missingCount > 0) {
+    throw new Error(`Found ${missingCount} missing image asset(s)`);
+  }
+}
+
+checkImageReferences().catch(e => {
+  console.error(e.message);
+  process.exitCode = 1;
+});

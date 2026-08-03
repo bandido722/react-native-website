@@ -94,14 +94,26 @@ async function noDeadUrls(ast, file, options = {}) {
     urlToNodes.get(url).push(node);
   });
 
-  const results = await naiveLinkCheck([...urlToNodes.keys()], clientOptions);
+  const urls = [...urlToNodes.keys()];
+  const results = await naiveLinkCheck(urls, clientOptions);
 
-  for (const {value, ...other} of results) {
-    const [url, statusCode] = value;
+  results.forEach((result, index) => {
+    if (result.status === 'rejected') {
+      // The url could not be checked at all (network error, invalid url, …).
+      // Surface the reason instead of silently treating the link as valid.
+      const url = urls[index];
+      const reason = result.reason?.message ?? result.reason;
+      for (const node of urlToNodes.get(url) ?? []) {
+        file.message(`Link to ${url} could not be checked: ${reason}`, node);
+      }
+      return;
+    }
+
+    const [url, statusCode] = result.value;
     const nodes = urlToNodes.get(url) ?? [];
 
     if (statusCode === HTTP.OK) {
-      continue;
+      return;
     }
 
     for (const node of nodes) {
@@ -118,7 +130,7 @@ async function noDeadUrls(ast, file, options = {}) {
           break;
       }
     }
-  }
+  });
 }
 
 export default lintRule('remark-lint:no-broken-external-links', noDeadUrls);
